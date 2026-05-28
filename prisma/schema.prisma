@@ -1,0 +1,124 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum DevicePlatform {
+  android
+  ios
+}
+
+enum NotificationTargetType {
+  all_devices
+  user_identifier
+  platform
+}
+
+enum NotificationStatus {
+  draft
+  scheduled
+  queued
+  sending
+  sent
+  failed
+  cancelled
+}
+
+enum NotificationLogStatus {
+  success
+  failed
+}
+
+model User {
+  id        String    @id @default(cuid()) @db.VarChar(191)
+  name      String?   @db.VarChar(191)
+  email     String    @unique @db.VarChar(191)
+  password  String?   @db.VarChar(255)
+  projects  Project[]
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model Project {
+  id                  String         @id @default(cuid()) @db.VarChar(191)
+  userId              String         @map("user_id") @db.VarChar(191)
+  name                String         @db.VarChar(191)
+  apiKey              String         @unique @map("api_key") @db.VarChar(191)
+  firebaseCredentials Json?          @map("firebase_credentials")
+  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  devices             Device[]
+  notifications       Notification[]
+  createdAt           DateTime       @default(now()) @map("created_at")
+  updatedAt           DateTime       @updatedAt @map("updated_at")
+
+  @@index([userId])
+  @@map("projects")
+}
+
+model Device {
+  id             String         @id @default(cuid()) @db.VarChar(191)
+  projectId      String         @map("project_id") @db.VarChar(191)
+  userIdentifier String?        @map("user_identifier") @db.VarChar(191)
+  fcmToken       String         @unique @map("fcm_token") @db.VarChar(191)
+  platform       DevicePlatform
+  appVersion     String?        @map("app_version") @db.VarChar(50)
+  deviceModel    String?        @map("device_model") @db.VarChar(191)
+  lastActiveAt   DateTime?      @map("last_active_at")
+  project        Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  logs           NotificationLog[]
+  createdAt      DateTime       @default(now()) @map("created_at")
+  updatedAt      DateTime       @updatedAt @map("updated_at")
+
+  @@index([projectId])
+  @@index([projectId, userIdentifier])
+  @@map("devices")
+}
+
+model Notification {
+  id           String                 @id @default(cuid()) @db.VarChar(191)
+  projectId    String                 @map("project_id") @db.VarChar(191)
+  title        String                 @db.VarChar(191)
+  body         String                 @db.Text
+  imageUrl     String?                @map("image_url") @db.VarChar(2048)
+  deepLink     String?                @map("deep_link") @db.VarChar(2048)
+  targetType   NotificationTargetType @map("target_type")
+  targetValue  String?                @map("target_value") @db.Text
+  status       NotificationStatus     @default(draft)
+  scheduledAt  DateTime?              @map("scheduled_at")
+  sentAt       DateTime?              @map("sent_at")
+  project      Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  logs         NotificationLog[]
+  createdAt    DateTime               @default(now()) @map("created_at")
+  updatedAt    DateTime               @updatedAt @map("updated_at")
+
+  @@index([projectId])
+  @@index([projectId, status])
+  @@index([scheduledAt])
+  @@map("notifications")
+}
+
+model NotificationLog {
+  id             String                @id @default(cuid()) @db.VarChar(191)
+  notificationId String                @map("notification_id") @db.VarChar(191)
+  deviceId       String                @map("device_id") @db.VarChar(191)
+  fcmToken       String                @map("fcm_token") @db.VarChar(191)
+  status         NotificationLogStatus
+  errorMessage   String?               @map("error_message") @db.Text
+  openedAt       DateTime?             @map("opened_at")
+  sentAt         DateTime?             @map("sent_at")
+  notification   Notification          @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  device         Device                @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  createdAt      DateTime              @default(now()) @map("created_at")
+  updatedAt      DateTime              @updatedAt @map("updated_at")
+
+  @@index([notificationId])
+  @@index([deviceId])
+  @@index([status])
+  @@map("notification_logs")
+}
